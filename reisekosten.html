@@ -1,0 +1,1288 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Reisekostenabrechnung</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- jsPDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- QRCode.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- EmailJS -->
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+
+  <!-- ===========================================
+       KONFIGURATION – BITTE ANPASSEN
+       =========================================== -->
+  <script>
+    // ── EmailJS ──────────────────────────────────
+    const EMAILJS_USER_ID      = 'HIER_EMAILJS_USER_ID_EINTRAGEN';
+    const EMAILJS_SERVICE_ID   = 'HIER_EMAILJS_SERVICE_ID_EINTRAGEN';
+    const EMAILJS_TEMPLATE_ID  = 'HIER_EMAILJS_TEMPLATE_ID_EINTRAGEN';
+
+    // ── Empfänger-E-Mail (Qonto-Eingang) ────────
+    const QONTO_EMAIL          = 'pay-7jxd-l9s2@inbox.qonto.com';
+
+    // ── Kilometerrate (§ 9 Abs. 1 Nr. 4 EStG) ───
+    const KM_RATE              = 0.30; // €/km
+
+    // ── Verpflegungspauschalen 2026 § 9 Abs. 4a EStG ──
+    const MEAL_DAY_FULL        = 28;   // 24 Std.
+    const MEAL_DAY_PARTIAL     = 14;   // 8–24 Std. / An- und Abreisetag
+  </script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;1,9..144,300&display=swap');
+
+    :root {
+      --bg:       #0b0f1a;
+      --surface:  #131929;
+      --card:     #1a2235;
+      --border:   #2a3a55;
+      --accent:   #3b82f6;
+      --accent2:  #60a5fa;
+      --text:     #e2e8f0;
+      --muted:    #64748b;
+      --success:  #22c55e;
+      --warn:     #f59e0b;
+      --danger:   #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'DM Mono', monospace;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding-bottom: 6rem;
+    }
+
+    h1, h2, h3 {
+      font-family: 'Fraunces', serif;
+      font-weight: 600;
+    }
+
+    /* ── Header ─────────────────────────────────── */
+    .app-header {
+      background: linear-gradient(135deg, #0f1e3d 0%, #0b0f1a 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 1.25rem 1.5rem;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(12px);
+    }
+
+    /* ── Cards ───────────────────────────────────── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+
+    .card-title {
+      font-family: 'Fraunces', serif;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--accent2);
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    /* ── Inputs ──────────────────────────────────── */
+    label {
+      display: block;
+      font-size: 0.7rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.3rem;
+      margin-top: 0.75rem;
+    }
+
+    input[type="text"],
+    input[type="email"],
+    input[type="number"],
+    input[type="date"],
+    input[type="time"],
+    select {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      color: var(--text);
+      padding: 0.6rem 0.75rem;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.875rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(59,130,246,0.2);
+    }
+
+    input[type="checkbox"] {
+      width: 1rem;
+      height: 1rem;
+      accent-color: var(--accent);
+    }
+
+    /* ── Buttons ─────────────────────────────────── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      padding: 0.65rem 1.25rem;
+      border-radius: 0.6rem;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s;
+      letter-spacing: 0.03em;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: #2563eb; transform: translateY(-1px); }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { border-color: var(--accent); color: var(--accent2); }
+
+    .btn-success {
+      background: var(--success);
+      color: #fff;
+    }
+    .btn-success:hover { background: #16a34a; transform: translateY(-1px); }
+
+    .btn-warn {
+      background: var(--warn);
+      color: #000;
+    }
+    .btn-warn:hover { background: #d97706; }
+
+    .btn-full { width: 100%; }
+
+    /* ── Summary box ─────────────────────────────── */
+    .summary-box {
+      background: linear-gradient(135deg, #0f2d60 0%, #0a1f44 100%);
+      border: 1px solid #1d4ed8;
+      border-radius: 1rem;
+      padding: 1.5rem;
+      text-align: center;
+    }
+
+    .summary-amount {
+      font-family: 'Fraunces', serif;
+      font-size: 2.5rem;
+      font-weight: 600;
+      color: #93c5fd;
+      letter-spacing: -0.02em;
+    }
+
+    /* ── Status ──────────────────────────────────── */
+    .status-pill {
+      display: inline-block;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 500;
+    }
+
+    .pill-ok   { background: rgba(34,197,94,0.15); color: var(--success); border: 1px solid rgba(34,197,94,0.3); }
+    .pill-warn { background: rgba(245,158,11,0.15); color: var(--warn);    border: 1px solid rgba(245,158,11,0.3); }
+    .pill-err  { background: rgba(239,68,68,0.15);  color: var(--danger);  border: 1px solid rgba(239,68,68,0.3); }
+
+    /* ── Section divider ─────────────────────────── */
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 1rem 0;
+    }
+
+    /* ── Toast ───────────────────────────────────── */
+    #toast {
+      position: fixed;
+      bottom: 1.5rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(4rem);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+      padding: 0.75rem 1.25rem;
+      font-size: 0.8rem;
+      z-index: 1000;
+      transition: transform 0.35s cubic-bezier(0.34,1.56,0.64,1);
+      min-width: 16rem;
+      text-align: center;
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* ── Steps indicator ─────────────────────────── */
+    .step-indicator {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+      margin-bottom: 1.25rem;
+    }
+    .step-dot {
+      width: 0.5rem; height: 0.5rem;
+      border-radius: 50%;
+      background: var(--border);
+      transition: background 0.3s;
+    }
+    .step-dot.active { background: var(--accent); }
+
+    /* ── Hidden QR container ─────────────────────── */
+    #qr-hidden { position: absolute; left: -9999px; top: -9999px; }
+
+    /* ── Meal checkboxes ─────────────────────────── */
+    .meal-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.4rem 0;
+      font-size: 0.8rem;
+    }
+
+    .info-hint {
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-top: 0.3rem;
+      line-height: 1.4;
+    }
+
+    /* ── Loading spinner ─────────────────────────── */
+    .spinner {
+      width: 1rem; height: 1rem;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Accordion ───────────────────────────────── */
+    .section-body {
+      overflow: hidden;
+      transition: max-height 0.35s ease;
+    }
+
+    /* ── Grid helpers ────────────────────────────── */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    @media (max-width: 400px) { .grid-2 { grid-template-columns: 1fr; } }
+  </style>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: {} }
+    }
+  </script>
+</head>
+<body class="dark">
+
+<!-- ═══════════════════════════════════════════════════
+     HEADER
+═══════════════════════════════════════════════════ -->
+<div class="app-header">
+  <div class="flex items-center justify-between max-w-xl mx-auto">
+    <div>
+      <h1 style="font-size:1.1rem; color:#93c5fd;">✈ Reisekostenabrechnung</h1>
+      <p style="font-size:0.65rem; color:var(--muted); margin-top:0.1rem;">§ 9 EStG · 2026 · DSGVO-konform</p>
+    </div>
+    <button class="btn btn-secondary" onclick="showPersonalDataForm()" style="padding:0.4rem 0.8rem; font-size:0.7rem;">
+      ✏ Profil
+    </button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     MAIN CONTENT
+═══════════════════════════════════════════════════ -->
+<div class="max-w-xl mx-auto px-4 pt-5">
+
+  <!-- ── Step indicator ──────────────────────────── -->
+  <div class="step-indicator">
+    <div class="step-dot active" id="dot1"></div>
+    <div class="step-dot" id="dot2"></div>
+    <div class="step-dot" id="dot3"></div>
+    <div class="step-dot" id="dot4"></div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════
+       SECTION 1: PERSÖNLICHE DATEN (MODAL)
+  ══════════════════════════════════════════════════ -->
+  <div id="personal-modal" style="display:none; position:fixed; inset:0; z-index:200; background:rgba(0,0,0,0.7); backdrop-filter:blur(4px);">
+    <div style="position:absolute; inset:0; overflow-y:auto; padding:1rem;">
+      <div class="card max-w-xl mx-auto" style="margin-top:2rem; margin-bottom:2rem;">
+        <div class="card-title">👤 Persönliche Daten</div>
+        <p class="info-hint" style="margin-bottom:1rem;">Werden nur lokal auf Ihrem Gerät gespeichert (localStorage). Kein Server-Upload.</p>
+
+        <label>Vorname</label>
+        <input type="text" id="p-firstname" placeholder="Max" />
+
+        <label>Nachname</label>
+        <input type="text" id="p-lastname" placeholder="Mustermann" />
+
+        <label>Straße + Hausnummer</label>
+        <input type="text" id="p-street" placeholder="Musterstraße 1" />
+
+        <div class="grid-2">
+          <div>
+            <label>PLZ</label>
+            <input type="text" id="p-zip" placeholder="12345" />
+          </div>
+          <div>
+            <label>Ort</label>
+            <input type="text" id="p-city" placeholder="Berlin" />
+          </div>
+        </div>
+
+        <label>Steuernummer / TIN</label>
+        <input type="text" id="p-taxid" placeholder="12/345/67890" />
+
+        <label>IBAN (für Erstattung)</label>
+        <input type="text" id="p-iban" placeholder="DE89 3704 0044 0532 0130 00" oninput="formatIBAN(this)" />
+        <p class="info-hint">Die IBAN erscheint im Girocode / SEPA-QR-Code des PDFs.</p>
+
+        <label>E-Mail (optional)</label>
+        <input type="email" id="p-email" placeholder="max@beispiel.de" />
+
+        <div style="margin-top:1.25rem; display:flex; gap:0.75rem;">
+          <button class="btn btn-primary" style="flex:1;" onclick="savePersonalData()">💾 Speichern</button>
+          <button class="btn btn-secondary" onclick="document.getElementById('personal-modal').style.display='none'">Abbrechen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════
+       SECTION 2: REISEDATEN
+  ══════════════════════════════════════════════════ -->
+  <div class="card" id="section-trip">
+    <div class="card-title">🗓 Reisezeitraum</div>
+
+    <div class="grid-2">
+      <div>
+        <label>Abfahrt – Datum</label>
+        <input type="date" id="dep-date" oninput="calcAll()" />
+      </div>
+      <div>
+        <label>Abfahrt – Uhrzeit</label>
+        <input type="time" id="dep-time" value="08:00" oninput="calcAll()" />
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div>
+        <label>Rückkehr – Datum</label>
+        <input type="date" id="ret-date" oninput="calcAll()" />
+      </div>
+      <div>
+        <label>Rückkehr – Uhrzeit</label>
+        <input type="time" id="ret-time" value="18:00" oninput="calcAll()" />
+      </div>
+    </div>
+
+    <label>Reisezweck / Beschreibung</label>
+    <input type="text" id="trip-purpose" placeholder="z. B. Kundenprojekt bei Musterfirma GmbH" />
+
+    <div id="meal-section" style="margin-top:1rem; display:none;">
+      <div class="divider"></div>
+      <p style="font-size:0.75rem; color:var(--accent2); font-weight:500; margin-bottom:0.5rem;">🍽 Verpflegungsmehraufwand</p>
+
+      <div id="vma-result" style="background:var(--surface); border:1px solid var(--border); border-radius:0.5rem; padding:0.75rem; font-size:0.8rem; margin-bottom:0.75rem;">
+        <span style="color:var(--muted);">Wird nach Eingabe der Reisezeiten berechnet…</span>
+      </div>
+
+      <p style="font-size:0.7rem; color:var(--muted); margin-bottom:0.5rem;">Wurden Mahlzeiten gestellt? (Kürzung § 9 Abs. 4a S. 8 EStG)</p>
+      <div class="meal-row">
+        <input type="checkbox" id="meal-breakfast" onchange="calcAll()" />
+        <label for="meal-breakfast" style="margin:0; color:var(--text); text-transform:none; letter-spacing:0; font-size:0.8rem;">Frühstück gestellt (−20 % = −<span id="meal-b-eur">?</span> €)</label>
+      </div>
+      <div class="meal-row">
+        <input type="checkbox" id="meal-lunch" onchange="calcAll()" />
+        <label for="meal-lunch" style="margin:0; color:var(--text); text-transform:none; letter-spacing:0; font-size:0.8rem;">Mittagessen gestellt (−40 % = −<span id="meal-l-eur">?</span> €)</label>
+      </div>
+      <div class="meal-row">
+        <input type="checkbox" id="meal-dinner" onchange="calcAll()" />
+        <label for="meal-dinner" style="margin:0; color:var(--text); text-transform:none; letter-spacing:0; font-size:0.8rem;">Abendessen gestellt (−40 % = −<span id="meal-d-eur">?</span> €)</label>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════
+       SECTION 3: KM-BERECHNUNG
+  ══════════════════════════════════════════════════ -->
+  <div class="card" id="section-km">
+    <div class="card-title">🚗 Fahrtkosten</div>
+
+    <!-- Checkbox: Heimatadresse als Ausgangspunkt -->
+    <div style="display:flex; align-items:center; gap:0.6rem; background:var(--surface); border:1px solid var(--border); border-radius:0.6rem; padding:0.65rem 0.85rem; margin-bottom:0.75rem;">
+      <input type="checkbox" id="use-home-address" onchange="toggleHomeAddress()" style="flex-shrink:0;" />
+      <div>
+        <label for="use-home-address" style="margin:0; color:var(--accent2); text-transform:none; letter-spacing:0; font-size:0.82rem; font-weight:500; cursor:pointer;">🏠 Meine Heimatadresse als Ausgangspunkt</label>
+        <p class="info-hint" style="margin-top:0.15rem;" id="home-address-preview">Profil laden…</p>
+      </div>
+    </div>
+
+    <label>Abfahrtsadresse – Straße + Nr.</label>
+    <input type="text" id="from-street" placeholder="Musterstraße 1" />
+    <div class="grid-2" style="margin-top:0.5rem;">
+      <input type="text" id="from-zip" placeholder="PLZ (optional)" />
+      <input type="text" id="from-city" placeholder="Ort" />
+    </div>
+
+    <label style="margin-top:0.75rem;">Zieladresse – Straße + Nr.</label>
+    <input type="text" id="to-street" placeholder="Zielstraße 99" />
+    <div class="grid-2" style="margin-top:0.5rem;">
+      <input type="text" id="to-zip" placeholder="PLZ (optional)" />
+      <input type="text" id="to-city" placeholder="Ort" />
+    </div>
+
+    <button class="btn btn-secondary btn-full" style="margin-top:0.85rem;" onclick="calcDistance()" id="btn-distance">
+      📍 Entfernung automatisch berechnen
+    </button>
+
+    <div id="distance-result" style="display:none; margin-top:0.75rem; background:var(--surface); border:1px solid var(--border); border-radius:0.5rem; padding:0.75rem; font-size:0.8rem;"></div>
+
+    <div class="divider"></div>
+
+    <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+      <div style="flex:1; min-width:120px;">
+        <label>Kilometer (einfache Strecke)</label>
+        <input type="number" id="km-input" min="0" step="0.1" placeholder="0.0" oninput="calcAll()" />
+      </div>
+      <div style="flex:1; min-width:120px;">
+        <label>Anzahl Fahrten</label>
+        <input type="number" id="km-trips" min="1" value="1" oninput="calcAll()" />
+      </div>
+    </div>
+
+    <div class="meal-row" style="margin-top:0.5rem;">
+      <input type="checkbox" id="km-roundtrip" onchange="calcAll()" />
+      <label for="km-roundtrip" style="margin:0; color:var(--text); text-transform:none; letter-spacing:0; font-size:0.8rem;">Hin- und Rückfahrt (×2)</label>
+    </div>
+
+    <p class="info-hint">Pauschale: <strong style="color:var(--text);">0,30 €/km</strong> · § 9 Abs. 1 Nr. 4 EStG · steuerfrei erstattbar 2026</p>
+
+    <div id="km-result" style="margin-top:0.75rem; background:var(--surface); border:1px solid var(--border); border-radius:0.5rem; padding:0.75rem; font-size:0.8rem; display:none;"></div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════
+       SECTION 4: GESAMTBERECHNUNG
+  ══════════════════════════════════════════════════ -->
+  <div class="summary-box" id="section-summary">
+    <p style="font-size:0.7rem; color:#60a5fa; text-transform:uppercase; letter-spacing:0.1em; margin-bottom:0.5rem;">Gesamterstattungsbetrag</p>
+    <div class="summary-amount" id="total-display">0,00 €</div>
+    <div style="margin-top:0.75rem; font-size:0.75rem; color:#93c5fd;" id="summary-breakdown">
+      <span id="sb-km">Fahrkosten: –</span> &nbsp;+&nbsp; <span id="sb-vma">VMA: –</span>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════
+       SECTION 5: PDF ERSTELLEN & SENDEN
+  ══════════════════════════════════════════════════ -->
+  <div class="card" style="margin-top:1rem;">
+    <div class="card-title">📄 PDF & Versand</div>
+
+    <label>Rechnungsnummer / Referenz (optional)</label>
+    <input type="text" id="ref-number" placeholder="RK-2026-001" />
+
+    <div style="margin-top:1rem; display:flex; flex-direction:column; gap:0.75rem;">
+      <button class="btn btn-primary btn-full" onclick="generateAndSend(false)" id="btn-generate">
+        📥 PDF erstellen & herunterladen
+      </button>
+      <button class="btn btn-success btn-full" onclick="generateAndSend(true)" id="btn-send">
+        ✉ PDF erstellen & an Qonto senden
+      </button>
+    </div>
+
+    <div id="send-status" style="margin-top:0.75rem; display:none;"></div>
+  </div>
+
+  <!-- ── Legal footer ─────────────────────────────── -->
+  <p style="text-align:center; font-size:0.65rem; color:var(--muted); margin-top:1.5rem; line-height:1.6;">
+    Alle Daten verbleiben lokal auf Ihrem Gerät. Kein Server-Upload.<br/>
+    Steuerliche Angaben basieren auf BMF-Schreiben Dez. 2025 · § 9 EStG.
+  </p>
+
+</div><!-- /max-w-xl -->
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- Hidden QR container -->
+<div id="qr-hidden"></div>
+
+<!-- ═══════════════════════════════════════════════════
+     JAVASCRIPT
+═══════════════════════════════════════════════════ -->
+<script>
+// ─────────────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────────────
+let state = {
+  kmSingle   : 0,
+  kmTotal    : 0,
+  kmCost     : 0,
+  vmaGross   : 0,
+  vmaNet     : 0,
+  mealDeduct : 0,
+  total      : 0,
+  vmaBreakdown: []
+};
+
+// ─────────────────────────────────────────────────────
+//  INIT
+// ─────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  loadPersonalData();
+  setTodayDefaults();
+  emailjs.init(EMAILJS_USER_ID);
+  calcAll();
+});
+
+function setTodayDefaults() {
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('dep-date').value = today;
+  document.getElementById('ret-date').value = today;
+}
+
+// ─────────────────────────────────────────────────────
+//  PERSONAL DATA
+// ─────────────────────────────────────────────────────
+function showPersonalDataForm() {
+  loadPersonalDataToForm();
+  document.getElementById('personal-modal').style.display = 'block';
+}
+
+function loadPersonalDataToForm() {
+  const d = JSON.parse(localStorage.getItem('reisekosten_profile') || '{}');
+  document.getElementById('p-firstname').value = d.firstname || '';
+  document.getElementById('p-lastname').value  = d.lastname  || '';
+  document.getElementById('p-street').value    = d.street    || '';
+  document.getElementById('p-zip').value       = d.zip       || '';
+  document.getElementById('p-city').value      = d.city      || '';
+  document.getElementById('p-taxid').value     = d.taxid     || '';
+  document.getElementById('p-iban').value      = d.iban      || '';
+  document.getElementById('p-email').value     = d.email     || '';
+}
+
+function savePersonalData() {
+  const d = {
+    firstname: document.getElementById('p-firstname').value.trim(),
+    lastname:  document.getElementById('p-lastname').value.trim(),
+    street:    document.getElementById('p-street').value.trim(),
+    zip:       document.getElementById('p-zip').value.trim(),
+    city:      document.getElementById('p-city').value.trim(),
+    taxid:     document.getElementById('p-taxid').value.trim(),
+    iban:      document.getElementById('p-iban').value.trim(),
+    email:     document.getElementById('p-email').value.trim()
+  };
+  if (!d.firstname || !d.lastname) {
+    showToast('⚠ Bitte Vor- und Nachname eingeben.', 'warn');
+    return;
+  }
+  localStorage.setItem('reisekosten_profile', JSON.stringify(d));
+  document.getElementById('personal-modal').style.display = 'none';
+  updateHomeAddressPreview(d);
+  // Wenn Checkbox aktiv, Felder sofort aktualisieren
+  if (document.getElementById('use-home-address').checked) {
+    document.getElementById('from-street').value = d.street;
+    document.getElementById('from-zip').value    = d.zip || '';
+    document.getElementById('from-city').value   = d.city;
+  }
+  showToast('✅ Profil gespeichert.', 'ok');
+}
+
+function loadPersonalData() {
+  const d = JSON.parse(localStorage.getItem('reisekosten_profile') || '{}');
+  // Update home address preview label
+  updateHomeAddressPreview(d);
+  if (!d.firstname) {
+    // First time – show form
+    setTimeout(showPersonalDataForm, 500);
+  }
+}
+
+function updateHomeAddressPreview(d) {
+  d = d || JSON.parse(localStorage.getItem('reisekosten_profile') || '{}');
+  const preview = document.getElementById('home-address-preview');
+  if (d.street && d.city) {
+    preview.textContent = `${d.street}, ${d.zip ? d.zip + ' ' : ''}${d.city}`;
+    preview.style.color = 'var(--muted)';
+  } else {
+    preview.textContent = 'Bitte zuerst Profil ausfüllen (Straße + Ort).';
+    preview.style.color = 'var(--warn)';
+  }
+}
+
+function toggleHomeAddress() {
+  const checked = document.getElementById('use-home-address').checked;
+  const d = JSON.parse(localStorage.getItem('reisekosten_profile') || '{}');
+  const streetEl = document.getElementById('from-street');
+  const zipEl    = document.getElementById('from-zip');
+  const cityEl   = document.getElementById('from-city');
+
+  if (checked) {
+    if (!d.street || !d.city) {
+      showToast('⚠ Bitte zuerst Profil mit Adresse befüllen.', 'warn');
+      document.getElementById('use-home-address').checked = false;
+      return;
+    }
+    streetEl.value    = d.street;
+    zipEl.value       = d.zip || '';
+    cityEl.value      = d.city;
+    streetEl.disabled = true;
+    zipEl.disabled    = true;
+    cityEl.disabled   = true;
+    streetEl.style.opacity = '0.5';
+    zipEl.style.opacity    = '0.5';
+    cityEl.style.opacity   = '0.5';
+  } else {
+    streetEl.disabled = false;
+    zipEl.disabled    = false;
+    cityEl.disabled   = false;
+    streetEl.style.opacity = '1';
+    zipEl.style.opacity    = '1';
+    cityEl.style.opacity   = '1';
+  }
+}
+
+function formatIBAN(input) {
+  let val = input.value.replace(/\s/g, '').toUpperCase();
+  let out = val.match(/.{1,4}/g);
+  input.value = out ? out.join(' ') : val;
+}
+
+// ─────────────────────────────────────────────────────
+//  VMA – Verpflegungsmehraufwand § 9 Abs. 4a EStG
+// ─────────────────────────────────────────────────────
+function calcVMA() {
+  const depDate = document.getElementById('dep-date').value;
+  const depTime = document.getElementById('dep-time').value;
+  const retDate = document.getElementById('ret-date').value;
+  const retTime = document.getElementById('ret-time').value;
+
+  if (!depDate || !retDate || !depTime || !retTime) return { gross: 0, net: 0, deduct: 0, breakdown: [] };
+
+  const dep = new Date(`${depDate}T${depTime}:00`);
+  const ret = new Date(`${retDate}T${retTime}:00`);
+
+  if (ret <= dep) return { gross: 0, net: 0, deduct: 0, breakdown: [] };
+
+  const totalMs    = ret - dep;
+  const totalHours = totalMs / 3600000;
+
+  // Build day-by-day breakdown
+  const breakdown = [];
+  let gross = 0;
+
+  // Same day?
+  if (depDate === retDate) {
+    if (totalHours >= 8) {
+      breakdown.push({ date: depDate, label: 'Eintägige Reise (≥ 8 Std.)', amount: MEAL_DAY_PARTIAL });
+      gross += MEAL_DAY_PARTIAL;
+    }
+  } else {
+    // Multi-day trip
+    // 1. Departure day → partial
+    breakdown.push({ date: depDate, label: `Abreisetag (${depTime} Uhr, pausch.)`, amount: MEAL_DAY_PARTIAL });
+    gross += MEAL_DAY_PARTIAL;
+
+    // 2. Full days in between
+    let cur = new Date(depDate);
+    cur.setDate(cur.getDate() + 1);
+    const retD = new Date(retDate);
+
+    while (cur < retD) {
+      const ds = cur.toISOString().split('T')[0];
+      breakdown.push({ date: ds, label: `Voller Reisetag`, amount: MEAL_DAY_FULL });
+      gross += MEAL_DAY_FULL;
+      cur.setDate(cur.getDate() + 1);
+    }
+
+    // 3. Return day → partial
+    breakdown.push({ date: retDate, label: `Rückreisetag (bis ${retTime} Uhr, pausch.)`, amount: MEAL_DAY_PARTIAL });
+    gross += MEAL_DAY_PARTIAL;
+  }
+
+  // Meal deductions
+  const hasMeals = breakdown.length > 0;
+  const bfChecked = document.getElementById('meal-breakfast').checked;
+  const luChecked = document.getElementById('meal-lunch').checked;
+  const diChecked = document.getElementById('meal-dinner').checked;
+
+  let deductPct = 0;
+  if (bfChecked) deductPct += 20;
+  if (luChecked) deductPct += 40;
+  if (diChecked) deductPct += 40;
+
+  const deduct = hasMeals ? Math.min(gross * (deductPct / 100), gross) : 0;
+  const net    = Math.max(gross - deduct, 0);
+
+  // Update UI hints for checkboxes
+  document.getElementById('meal-b-eur').textContent = (gross * 0.20).toFixed(2);
+  document.getElementById('meal-l-eur').textContent = (gross * 0.40).toFixed(2);
+  document.getElementById('meal-d-eur').textContent = (gross * 0.40).toFixed(2);
+
+  // Render VMA result
+  const vmaDiv = document.getElementById('vma-result');
+  let html = `<div style="display:flex; flex-direction:column; gap:0.3rem;">`;
+  for (const b of breakdown) {
+    html += `<div style="display:flex; justify-content:space-between;">
+      <span style="color:var(--muted);">${b.date} &mdash; ${b.label}</span>
+      <span style="color:var(--text); font-weight:500;">${b.amount.toFixed(2)} €</span>
+    </div>`;
+  }
+  if (deduct > 0) {
+    html += `<div style="display:flex; justify-content:space-between; color:var(--danger);">
+      <span>Mahlzeitenkürzung (${deductPct}%)</span>
+      <span>−${deduct.toFixed(2)} €</span>
+    </div>`;
+  }
+  html += `<div style="border-top:1px solid var(--border); padding-top:0.4rem; margin-top:0.3rem; display:flex; justify-content:space-between;">
+    <span style="font-weight:500; color:var(--accent2);">VMA gesamt</span>
+    <span style="font-weight:600; color:var(--accent2);">${net.toFixed(2)} €</span>
+  </div></div>`;
+  vmaDiv.innerHTML = html;
+
+  return { gross, net, deduct, breakdown };
+}
+
+// ─────────────────────────────────────────────────────
+//  MAIN CALCULATION
+// ─────────────────────────────────────────────────────
+function calcAll() {
+  // VMA
+  const depDate = document.getElementById('dep-date').value;
+  const mealSection = document.getElementById('meal-section');
+  if (depDate) {
+    mealSection.style.display = 'block';
+  }
+
+  const vmaResult = calcVMA();
+  state.vmaGross   = vmaResult.gross;
+  state.vmaNet     = vmaResult.net;
+  state.mealDeduct = vmaResult.deduct;
+  state.vmaBreakdown = vmaResult.breakdown;
+
+  // KM
+  const kmVal    = parseFloat(document.getElementById('km-input').value) || 0;
+  const trips    = parseInt(document.getElementById('km-trips').value)   || 1;
+  const roundtrip = document.getElementById('km-roundtrip').checked;
+  const factor   = roundtrip ? 2 : 1;
+
+  state.kmSingle = kmVal;
+  state.kmTotal  = kmVal * factor * trips;
+  state.kmCost   = state.kmTotal * KM_RATE;
+
+  // KM result display
+  const kmResultDiv = document.getElementById('km-result');
+  if (state.kmTotal > 0) {
+    kmResultDiv.style.display = 'block';
+    kmResultDiv.innerHTML = `
+      <div style="display:flex; justify-content:space-between;">
+        <span style="color:var(--muted);">${kmVal.toFixed(1)} km × ${factor}${trips > 1 ? ' × ' + trips + ' Fahr.' : ''} × ${KM_RATE.toFixed(2)} €/km</span>
+        <span style="font-weight:600; color:var(--accent2);">${state.kmCost.toFixed(2)} €</span>
+      </div>`;
+  } else {
+    kmResultDiv.style.display = 'none';
+  }
+
+  // Total
+  state.total = state.kmCost + state.vmaNet;
+
+  // Summary
+  document.getElementById('total-display').textContent = formatEur(state.total);
+  document.getElementById('sb-km').textContent  = `Fahrtkosten: ${formatEur(state.kmCost)}`;
+  document.getElementById('sb-vma').textContent = `VMA: ${formatEur(state.vmaNet)}`;
+}
+
+// ─────────────────────────────────────────────────────
+//  ENTFERNUNGSBERECHNUNG – OpenRouteService + Nominatim
+//  100 % kostenlos, kein API-Key erforderlich
+// ─────────────────────────────────────────────────────
+
+// Schritt 1: Adresse → Koordinaten via Nominatim (OpenStreetMap)
+async function geocodeAddress(street, zip, city) {
+  const q = encodeURIComponent(`${street}, ${zip} ${city}, Deutschland`.trim());
+  const url = `https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1&countrycodes=de`;
+  const res = await fetch(url, {
+    headers: { 'Accept-Language': 'de', 'User-Agent': 'Reisekostenabrechnung/1.0' }
+  });
+  if (!res.ok) throw new Error('Geocoding fehlgeschlagen');
+  const data = await res.json();
+  if (!data.length) throw new Error(`Adresse nicht gefunden: ${street}, ${city}`);
+  return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon), display: data[0].display_name };
+}
+
+// Schritt 2: Routing via OSRM (Open Source Routing Machine) – kostenlos, kein Key
+async function getRouteKm(fromCoord, toCoord) {
+  const url = `https://router.project-osrm.org/route/v1/driving/${fromCoord.lon},${fromCoord.lat};${toCoord.lon},${toCoord.lat}?overview=false`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Routing-Anfrage fehlgeschlagen');
+  const data = await res.json();
+  if (data.code !== 'Ok' || !data.routes.length) throw new Error('Keine Route gefunden');
+  const km       = data.routes[0].distance / 1000;
+  const seconds  = data.routes[0].duration;
+  return { km, seconds };
+}
+
+async function calcDistance() {
+  const fromStreet = document.getElementById('from-street').value.trim();
+  const fromZip    = document.getElementById('from-zip').value.trim();
+  const fromCity   = document.getElementById('from-city').value.trim();
+  const toStreet   = document.getElementById('to-street').value.trim();
+  const toZip      = document.getElementById('to-zip').value.trim();
+  const toCity     = document.getElementById('to-city').value.trim();
+
+  if (!fromStreet || !fromCity || !toStreet || !toCity) {
+    showToast('⚠ Bitte Abfahrts- und Zieladresse eingeben.', 'warn');
+    return;
+  }
+
+  const btn     = document.getElementById('btn-distance');
+  const distDiv = document.getElementById('distance-result');
+  btn.innerHTML = '<span class="spinner"></span> Berechne Route…';
+  btn.disabled  = true;
+  distDiv.style.display = 'none';
+
+  try {
+    // Geocoding (Nominatim hat 1 req/s Policy – kleine Pause zwischen Anfragen)
+    const fromCoord = await geocodeAddress(fromStreet, fromZip, fromCity);
+    await new Promise(r => setTimeout(r, 1100)); // Nominatim-Pause
+    const toCoord   = await geocodeAddress(toStreet, toZip, toCity);
+
+    // Routing via OSRM
+    const route = await getRouteKm(fromCoord, toCoord);
+    const km    = route.km;
+
+    // Fahrzeit formatieren
+    const totalMin = Math.round(route.seconds / 60);
+    const h   = Math.floor(totalMin / 60);
+    const min = totalMin % 60;
+    const durStr = h > 0 ? `${h} Std. ${min} Min.` : `${min} Min.`;
+
+    document.getElementById('km-input').value = km.toFixed(1);
+
+    distDiv.style.display = 'block';
+    distDiv.innerHTML = `
+      <div style="color:var(--success);">✅ ${km.toFixed(1)} km Fahrstrecke (ca. ${durStr} Fahrzeit)</div>
+      <div style="color:var(--muted); margin-top:0.3rem; font-size:0.7rem;">
+        📍 Start: ${fromCoord.display.split(',').slice(0,3).join(', ')}<br/>
+        📍 Ziel: ${toCoord.display.split(',').slice(0,3).join(', ')}<br/>
+        Quelle: OpenStreetMap / OSRM · kostenlos & ohne API-Key
+      </div>`;
+
+    calcAll();
+    showToast(`✅ ${km.toFixed(1)} km berechnet.`, 'ok');
+
+  } catch (err) {
+    distDiv.style.display = 'block';
+    distDiv.innerHTML = `<div style="color:var(--danger);">❌ ${err.message}</div>
+      <div style="color:var(--muted); font-size:0.7rem; margin-top:0.3rem;">Bitte km manuell eingeben oder Adresse prüfen.</div>`;
+    showToast(`❌ ${err.message}`, 'err');
+  }
+
+  btn.innerHTML = '📍 Entfernung automatisch berechnen';
+  btn.disabled  = false;
+}
+
+// ─────────────────────────────────────────────────────
+//  EPC / GIROCODE QR
+// ─────────────────────────────────────────────────────
+function buildEPCPayload(profile) {
+  const name    = `${profile.firstname} ${profile.lastname}`.substring(0, 70);
+  const iban    = (profile.iban || '').replace(/\s/g, '');
+  const amount  = `EUR${state.total.toFixed(2)}`;
+  const ref     = document.getElementById('ref-number').value.trim() ||
+                  `Reisekostenabrechnung ${name} ${new Date().toLocaleDateString('de-DE')}`;
+  const purpose = ref.substring(0, 140);
+
+  // EPC QR Code v002 format
+  return [
+    'BCD',
+    '002',
+    '1',
+    'SCT',
+    '',          // BIC optional
+    name,
+    iban,
+    amount,
+    '',          // Purpose code
+    '',          // Creditor reference
+    purpose,
+    ''           // Hint text
+  ].join('\n');
+}
+
+async function generateQRDataURL(text) {
+  return new Promise((resolve, reject) => {
+    const container = document.getElementById('qr-hidden');
+    container.innerHTML = '';
+    const div = document.createElement('div');
+    container.appendChild(div);
+
+    new QRCode(div, {
+      text,
+      width:           200,
+      height:          200,
+      colorDark:       '#000000',
+      colorLight:      '#ffffff',
+      correctLevel:    QRCode.CorrectLevel.M
+    });
+
+    // Wait for canvas/img to render
+    setTimeout(() => {
+      const img = div.querySelector('img');
+      const canvas = div.querySelector('canvas');
+      if (canvas) {
+        resolve(canvas.toDataURL('image/png'));
+      } else if (img && img.src) {
+        resolve(img.src);
+      } else {
+        reject(new Error('QR konnte nicht generiert werden.'));
+      }
+    }, 300);
+  });
+}
+
+// ─────────────────────────────────────────────────────
+//  PDF GENERATION
+// ─────────────────────────────────────────────────────
+async function buildPDF() {
+  const profile = JSON.parse(localStorage.getItem('reisekosten_profile') || '{}');
+  if (!profile.firstname) {
+    showToast('⚠ Bitte zuerst persönliche Daten eingeben (Profil).', 'warn');
+    return null;
+  }
+  if (state.total <= 0) {
+    showToast('⚠ Bitte Reisedaten eingeben, damit ein Betrag berechnet werden kann.', 'warn');
+    return null;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+
+  const W = 210, ML = 20, MR = 20, TW = W - ML - MR;
+  let y = 20;
+
+  const today = new Date().toLocaleDateString('de-DE');
+  const name  = `${profile.firstname} ${profile.lastname}`;
+
+  // ── Header bar ──────────────────────────────────────
+  doc.setFillColor(15, 30, 70);
+  doc.rect(0, 0, W, 38, 'F');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(20);
+  doc.setTextColor(147, 197, 253);
+  doc.text('REISEKOSTENABRECHNUNG', ML, 18);
+
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text('Gemäß § 9 Abs. 4a EStG · BMF-Schreiben Dez. 2025', ML, 26);
+
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  const ref = document.getElementById('ref-number').value.trim() || '–';
+  doc.text(`Ref: ${ref}`, W - MR - 40, 18);
+  doc.text(`Datum: ${today}`, W - MR - 40, 26);
+
+  y = 48;
+
+  // ── Personal data ────────────────────────────────────
+  const drawSection = (title) => {
+    doc.setFillColor(240, 245, 255);
+    doc.rect(ML, y, TW, 7, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(30, 64, 175);
+    doc.text(title, ML + 2, y + 5);
+    y += 10;
+  };
+
+  const drawRow = (label, value, bold = false) => {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(label, ML, y);
+    doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    doc.setTextColor(30, 41, 59);
+    doc.text(String(value), ML + 60, y);
+    y += 5.5;
+  };
+
+  drawSection('1. Angaben zum Reisenden');
+  drawRow('Name:', name);
+  drawRow('Adresse:', `${profile.street}, ${profile.zip} ${profile.city}`);
+  drawRow('Steuernummer / TIN:', profile.taxid || '–');
+  drawRow('IBAN:', profile.iban || '–');
+  if (profile.email) drawRow('E-Mail:', profile.email);
+
+  y += 4;
+  drawSection('2. Reisezeitraum');
+  const depDate = document.getElementById('dep-date').value;
+  const depTime = document.getElementById('dep-time').value;
+  const retDate = document.getElementById('ret-date').value;
+  const retTime = document.getElementById('ret-time').value;
+  const purpose = document.getElementById('trip-purpose').value.trim() || '–';
+
+  const fmtDate = (d, t) => {
+    if (!d) return '–';
+    return new Date(`${d}T${t}:00`).toLocaleString('de-DE', { dateStyle:'medium', timeStyle:'short' });
+  };
+
+  drawRow('Abreise:', fmtDate(depDate, depTime));
+  drawRow('Rückkehr:', fmtDate(retDate, retTime));
+  drawRow('Reisezweck:', purpose);
+  drawRow('Abfahrtsadresse:', buildAddress('from'));
+  drawRow('Zieladresse:', buildAddress('to'));
+
+  y += 4;
+  drawSection('3. Fahrtkosten (§ 9 Abs. 1 Nr. 4 EStG)');
+  const roundtrip = document.getElementById('km-roundtrip').checked;
+  const trips     = parseInt(document.getElementById('km-trips').value) || 1;
+  drawRow('Einfache Strecke:', `${state.kmSingle.toFixed(1)} km`);
+  drawRow('Fahrten:', `${trips} × ${roundtrip ? 'Hin- und Rückfahrt' : 'einfache Fahrt'}`);
+  drawRow('Gesamtkilometer:', `${state.kmTotal.toFixed(1)} km`);
+  drawRow('Kilometerpauschale:', `${KM_RATE.toFixed(2)} €/km`);
+  drawRow('Fahrtkosten:', `${state.kmCost.toFixed(2)} €`, true);
+
+  y += 4;
+  drawSection('4. Verpflegungsmehraufwand (§ 9 Abs. 4a EStG)');
+
+  for (const b of state.vmaBreakdown) {
+    drawRow(`${b.date}:`, `${b.label} → ${b.amount.toFixed(2)} €`);
+  }
+  drawRow('VMA brutto:', `${state.vmaGross.toFixed(2)} €`);
+  if (state.mealDeduct > 0) {
+    const meals = [];
+    if (document.getElementById('meal-breakfast').checked) meals.push('Frühstück');
+    if (document.getElementById('meal-lunch').checked)     meals.push('Mittag');
+    if (document.getElementById('meal-dinner').checked)    meals.push('Abend');
+    drawRow('Mahlzeitenkürzung:', `−${state.mealDeduct.toFixed(2)} € (${meals.join(', ')} gestellt)`);
+  }
+  drawRow('VMA netto:', `${state.vmaNet.toFixed(2)} €`, true);
+
+  // ── Total ────────────────────────────────────────────
+  y += 6;
+  doc.setFillColor(15, 30, 70);
+  doc.rect(ML, y, TW, 16, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(147, 197, 253);
+  doc.text('GESAMTERSTATTUNGSBETRAG', ML + 4, y + 6);
+  doc.setFontSize(16);
+  doc.setTextColor(255, 255, 255);
+  doc.text(`${state.total.toFixed(2)} EUR`, ML + 4, y + 13);
+  y += 22;
+
+  // ── Girocode QR ─────────────────────────────────────
+  let qrDataURL = null;
+  try {
+    const epcPayload = buildEPCPayload(profile);
+    qrDataURL = await generateQRDataURL(epcPayload);
+  } catch (e) {
+    console.warn('QR generation failed:', e);
+  }
+
+  if (qrDataURL) {
+    const qrSize = 42;
+    const qrX    = W / 2 - qrSize / 2;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(30, 64, 175);
+    doc.text('Girocode (EPC/SEPA-QR) – sofort scannen & überweisen:', W / 2, y, { align:'center' });
+    y += 3;
+
+    doc.addImage(qrDataURL, 'PNG', qrX, y, qrSize, qrSize);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(`IBAN: ${profile.iban || '–'}`, W / 2, y + qrSize + 4, { align:'center' });
+    doc.text(`Betrag: ${state.total.toFixed(2)} EUR`, W / 2, y + qrSize + 8, { align:'center' });
+    doc.text(`Zweck: Reisekostenabrechnung ${name} ${today}`, W / 2, y + qrSize + 12, { align:'center' });
+    y += qrSize + 18;
+  }
+
+  // ── Signature ────────────────────────────────────────
+  y = Math.max(y, 240);
+  doc.setDrawColor(100, 116, 139);
+  doc.line(ML, y, ML + 70, y);
+  doc.line(ML + 100, y, ML + 170, y);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text('Datum, Ort', ML, y + 4);
+  doc.text('Unterschrift Reisender', ML + 100, y + 4);
+
+  // ── Footer ───────────────────────────────────────────
+  doc.setFontSize(7);
+  doc.setTextColor(150, 150, 150);
+  doc.text(
+    `Erstellt am ${today} · § 9 EStG, BMF-Schreiben Dez. 2025 · Alle Angaben ohne Gewähr`,
+    W / 2, 290, { align:'center' }
+  );
+
+  return doc;
+}
+
+function buildAddress(prefix) {
+  const s = document.getElementById(`${prefix}-street`).value.trim();
+  const z = document.getElementById(`${prefix}-zip`).value.trim();
+  const c = document.getElementById(`${prefix}-city`).value.trim();
+  if (!s && !c) return '–';
+  return [s, z, c].filter(Boolean).join(', ');
+}
+
+// ─────────────────────────────────────────────────────
+//  GENERATE & SEND
+// ─────────────────────────────────────────────────────
+async function generateAndSend(send) {
+  const btnG = document.getElementById('btn-generate');
+  const btnS = document.getElementById('btn-send');
+  const statusDiv = document.getElementById('send-status');
+
+  btnG.disabled = true;
+  btnS.disabled = true;
+  btnG.innerHTML = '<span class="spinner"></span> Generiere PDF…';
+
+  try {
+    const doc = await buildPDF();
+    if (!doc) {
+      btnG.innerHTML = '📥 PDF erstellen & herunterladen';
+      btnG.disabled = false;
+      btnS.disabled = false;
+      return;
+    }
+
+    const profile   = JSON.parse(localStorage.getItem('reisekosten_profile') || '{}');
+    const name      = `${profile.firstname}_${profile.lastname}`.replace(/\s/g, '_');
+    const dateStr   = new Date().toISOString().split('T')[0];
+    const filename  = `Reisekostenabrechnung_${name}_${dateStr}.pdf`;
+
+    if (send) {
+      // ── EmailJS Send ─────────────────────────────────
+      btnS.innerHTML = '<span class="spinner"></span> Sende E-Mail…';
+
+      if (EMAILJS_USER_ID === 'HIER_EMAILJS_USER_ID_EINTRAGEN') {
+        showToast('ℹ EmailJS nicht konfiguriert. PDF wird nur heruntergeladen.', 'warn');
+        doc.save(filename);
+        btnG.innerHTML = '📥 PDF erstellen & herunterladen';
+        btnS.innerHTML = '✉ PDF erstellen & an Qonto senden';
+        btnG.disabled = false;
+        btnS.disabled = false;
+        return;
+      }
+
+      const pdfBase64 = doc.output('datauristring').split(',')[1];
+
+      await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+        to_email:     QONTO_EMAIL,
+        from_name:    `${profile.firstname} ${profile.lastname}`,
+        from_email:   profile.email || 'noreply@reisekosten.app',
+        subject:      `Reisekostenabrechnung ${profile.firstname} ${profile.lastname} – ${dateStr}`,
+        message:      `Anbei die Reisekostenabrechnung für den Zeitraum ${document.getElementById('dep-date').value} – ${document.getElementById('ret-date').value}.\n\nGesamtbetrag: ${state.total.toFixed(2)} EUR`,
+        pdf_name:     filename,
+        pdf_content:  pdfBase64
+      });
+
+      statusDiv.style.display = 'block';
+      statusDiv.innerHTML = `
+        <div class="status-pill pill-ok" style="display:block; padding:0.75rem; border-radius:0.5rem; text-align:center;">
+          ✅ E-Mail erfolgreich an <strong>${QONTO_EMAIL}</strong> gesendet!
+          <br/><button class="btn btn-secondary" style="margin-top:0.5rem;" onclick="downloadPDF()">
+            📥 PDF auch herunterladen
+          </button>
+        </div>`;
+
+      window._lastPDF     = doc;
+      window._lastFilename = filename;
+      showToast('✅ PDF gesendet!', 'ok');
+
+    } else {
+      // ── Just download ────────────────────────────────
+      doc.save(filename);
+      statusDiv.style.display = 'block';
+      statusDiv.innerHTML = `<div class="status-pill pill-ok" style="display:block; padding:0.6rem; border-radius:0.5rem; text-align:center;">✅ PDF heruntergeladen: <em>${filename}</em></div>`;
+      showToast('✅ PDF gespeichert!', 'ok');
+    }
+
+  } catch (err) {
+    console.error(err);
+    showToast(`❌ Fehler: ${err.message || err}`, 'err');
+    statusDiv.style.display = 'block';
+    statusDiv.innerHTML = `<div class="status-pill pill-err" style="display:block; padding:0.6rem; border-radius:0.5rem;">❌ ${err.message || 'Unbekannter Fehler'}</div>`;
+  }
+
+  btnG.innerHTML = '📥 PDF erstellen & herunterladen';
+  btnS.innerHTML = '✉ PDF erstellen & an Qonto senden';
+  btnG.disabled = false;
+  btnS.disabled = false;
+}
+
+function downloadPDF() {
+  if (window._lastPDF) {
+    window._lastPDF.save(window._lastFilename);
+  }
+}
+
+// ─────────────────────────────────────────────────────
+//  UTILITIES
+// ─────────────────────────────────────────────────────
+function formatEur(val) {
+  return val.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+}
+
+let _toastTimer = null;
+function showToast(msg, type = 'ok') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.borderColor = type === 'ok' ? 'var(--success)' : type === 'warn' ? 'var(--warn)' : 'var(--danger)';
+  el.style.color = type === 'ok' ? 'var(--success)' : type === 'warn' ? 'var(--warn)' : 'var(--danger)';
+  el.classList.add('show');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
+}
+</script>
+
+<!-- PWA Service Worker placeholder -->
+<script>
+if ('serviceWorker' in navigator) {
+  // Uncomment & create sw.js to enable offline PWA:
+  // navigator.serviceWorker.register('/sw.js').catch(console.warn);
+}
+</script>
+
+</body>
+</html>
